@@ -496,6 +496,36 @@ export class X402Service extends TypertRemoteService {
 
 export { createX402Protocol, X402Error, formatUsdc, parseUsdcAmount } from './protocol.ts'
 export type { X402ErrorCode, X402EstimateProbe, X402Protocol, X402ProtocolDeps } from './protocol.ts'
+export {
+  CASPER_NETWORKS,
+  casperAccountUrl,
+  casperAuthorizationDigest,
+  casperDeployUrl,
+  createCasperFacilitator,
+  createCasperPaymentPayload,
+  decodeCasperPaymentHeader,
+  encodeCasperPaymentHeader,
+  formatCspr,
+  getCasperNetwork,
+  isCasperAddress,
+  isCasperNetwork,
+  parseCsprAmount,
+  selectCasperRequirement,
+} from './casper.ts'
+export type {
+  CasperExactPayload,
+  CasperFacilitator,
+  CasperFacilitatorDeps,
+  CasperNetwork,
+  CasperNetworkInfo,
+  CasperPaymentPayload,
+  CasperPaymentRequired,
+  CasperPaymentRequirements,
+  CasperPayloadInputs,
+  CasperSettleResult,
+  CasperSigner,
+  CasperVerifyResult,
+} from './casper.ts'
 export { X402_SYSTEM_PROMPT } from './prompt.ts'
 export type * from './types.ts'
 

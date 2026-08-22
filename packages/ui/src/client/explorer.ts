@@ -14,6 +14,13 @@ const EXPLORERS: Readonly<Record<string, string>> = {
 const FAUCETS: Readonly<Record<string, string>> = {
   'eip155:84532': 'https://www.coinbase.com/faucets/base-sepolia-faucet',
   'eip155:11155111': 'https://faucet.quicknode.com/ethereum/sepolia',
+  'casper:casper-test': 'https://testnet.cspr.live/tools/faucet',
+}
+
+/** Casper explorers, keyed by CAIP-2 network; deploys live at `/deploy/<hash>`. */
+const CASPER_EXPLORERS: Readonly<Record<string, string>> = {
+  'casper:casper': 'https://cspr.live',
+  'casper:casper-test': 'https://testnet.cspr.live',
 }
 
 /**
@@ -23,8 +30,24 @@ const FAUCETS: Readonly<Record<string, string>> = {
  * @returns the explorer URL, or undefined for an unmapped network.
  */
 export function explorerTxUrl(network: string, hash: string): string | undefined {
+  // Casper settles through deploys, so its explorers use /deploy/<hash>.
+  const casper = CASPER_EXPLORERS[network]
+  if (casper !== undefined) return `${casper}/deploy/${hash}`
   const base = EXPLORERS[network]
   return base === undefined ? undefined : `${base}/tx/${hash}`
+}
+
+/**
+ * The block-explorer account URL for one network, when the network is known.
+ * @param network - CAIP-2 network identifier from the wallet snapshot.
+ * @param address - wallet address or Casper account key.
+ * @returns the explorer URL, or undefined for an unmapped network.
+ */
+export function explorerAccountUrl(network: string, address: string): string | undefined {
+  const casper = CASPER_EXPLORERS[network]
+  if (casper !== undefined) return `${casper}/account/${address}`
+  const base = EXPLORERS[network]
+  return base === undefined ? undefined : `${base}/address/${address}`
 }
 
 /**
