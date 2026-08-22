@@ -50,7 +50,7 @@ function paymentRequired(overrides: Partial<CasperPaymentRequired> = {}): Casper
       scheme: 'exact',
       network: NETWORK,
       asset: INFO.asset,
-      maxAmountRequired: '2500000000000000000',
+      maxAmountRequired: '2500000000',
       payTo: PAY_TO,
       maxTimeoutSeconds: 90,
       extra: { name: 'Wrapped CSPR', version: '1' },
@@ -69,7 +69,7 @@ function requirement(overrides: Partial<X402PaymentRequirement> = {}): X402Payme
   return {
     scheme: 'exact',
     network: NETWORK,
-    amountRaw: '2500000000000000000',
+    amountRaw: '2500000000',
     amountUsdc: '2.50000',
     resource: 'https://api.example.test/data',
     description: 'test data',
@@ -87,13 +87,19 @@ describe('casper network registry', () => {
     expect(getCasperNetwork('casper:casper-test').chainName).toBe('casper-test')
   })
 
-  it('settles wCSPR with 18 decimals through the cspr.cloud facilitator', () => {
+  it('settles wCSPR with 9 decimals through the cspr.cloud facilitator', () => {
     for (const info of Object.values(CASPER_NETWORKS)) {
       expect(info.symbol).toBe('wCSPR')
-      expect(info.decimals).toBe(18)
+      expect(info.decimals).toBe(9)
       expect(info.facilitator).toBe('https://x402-facilitator.cspr.cloud')
-      expect(info.asset).toMatch(/^[0-9a-f]{64}$/)
+      expect(info.asset).toMatch(/^(?:[0-9a-f]{64})?$/)
     }
+  })
+
+  it('ships the verified testnet asset and leaves mainnet unpinned', () => {
+    expect(CASPER_NETWORKS['casper:casper-test'].asset)
+      .toBe('3d80df21ba4ee4d66a2a1f60c32570dd5685e4b279f6538162a5fd1314847c1e')
+    expect(CASPER_NETWORKS['casper:casper'].asset).toBe('')
   })
 
   it('does not claim EVM networks', () => {
@@ -136,22 +142,22 @@ describe('casper address validation', () => {
 })
 
 describe('wCSPR amounts', () => {
-  it('formats raw amounts with five fixed decimals at 18 decimals', () => {
-    expect(formatCspr('2500000000000000000', 18)).toBe('2.50000')
-    expect(formatCspr('1000000000000000000', 18)).toBe('1.00000')
-    expect(formatCspr('10000000000000', 18)).toBe('0.00001')
+  it('formats raw amounts with five fixed decimals at 9 decimals', () => {
+    expect(formatCspr('2500000000', 9)).toBe('2.50000')
+    expect(formatCspr('1000000000', 9)).toBe('1.00000')
+    expect(formatCspr('10000', 9)).toBe('0.00001')
   })
 
   it('parses human amounts into the smallest unit', () => {
-    expect(parseCsprAmount('2.5', 18)).toBe(2_500000000000000000n)
-    expect(parseCsprAmount('1', 18)).toBe(1_000000000000000000n)
-    expect(parseCsprAmount(' 0.000001 ', 18)).toBe(1_000000000000n)
+    expect(parseCsprAmount('2.5', 9)).toBe(2_500000000n)
+    expect(parseCsprAmount('1', 9)).toBe(1_000000000n)
+    expect(parseCsprAmount(' 0.000001 ', 9)).toBe(1_000n)
   })
 
   it('fails loud on malformed amounts', () => {
-    expect(() => parseCsprAmount('1,25', 18)).toThrowError(/invalid wCSPR amount/)
-    expect(() => parseCsprAmount('-1', 18)).toThrowError(/invalid wCSPR amount/)
-    expect(() => parseCsprAmount('0x10', 18)).toThrowError(/invalid wCSPR amount/)
+    expect(() => parseCsprAmount('1,25', 9)).toThrowError(/invalid wCSPR amount/)
+    expect(() => parseCsprAmount('-1', 9)).toThrowError(/invalid wCSPR amount/)
+    expect(() => parseCsprAmount('0x10', 9)).toThrowError(/invalid wCSPR amount/)
   })
 })
 
@@ -160,7 +166,7 @@ describe('selectCasperRequirement', () => {
     expect(selectCasperRequirement(paymentRequired(), NETWORK)).toEqual({
       scheme: 'exact',
       network: NETWORK,
-      amountRaw: '2500000000000000000',
+      amountRaw: '2500000000',
       amountUsdc: '2.50000',
       resource: 'https://api.example.test/data',
       description: 'test data',
@@ -169,24 +175,30 @@ describe('selectCasperRequirement', () => {
     })
   })
 
-  it('normalizes a casper:casper challenge against the mainnet asset', () => {
+  it('refuses casper:casper until a mainnet settlement asset is configured', () => {
     const main = paymentRequired({
       accepts: [{
         ...paymentRequired().accepts[0]!,
         network: 'casper:casper',
-        asset: CASPER_NETWORKS['casper:casper'].asset,
+        asset: 'e'.repeat(64),
       }],
     })
-    expect(selectCasperRequirement(main, 'casper:casper')).toMatchObject({ network: 'casper:casper' })
+    try {
+      selectCasperRequirement(main, 'casper:casper')
+      expect.unreachable('should have thrown')
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'asset-unsupported' })
+      expect(String(error)).toMatch(/no settlement asset is configured/)
+    }
   })
 
   it('tolerates the amount alias and defaults the timeout', () => {
     const accepts = { ...paymentRequired().accepts[0]! }
     delete accepts.maxAmountRequired
     delete accepts.maxTimeoutSeconds
-    accepts.amount = '1000000000000000000'
+    accepts.amount = '1000000000'
     const selected = selectCasperRequirement(paymentRequired({ accepts: [accepts] }), NETWORK)
-    expect(selected.amountRaw).toBe('1000000000000000000')
+    expect(selected.amountRaw).toBe('1000000000')
     expect(selected.maxTimeoutSeconds).toBe(60)
   })
 
@@ -243,7 +255,7 @@ describe('X-PAYMENT payload', () => {
       payload: {
         from: PAYER,
         to: PAY_TO,
-        amount: '2500000000000000000',
+        amount: '2500000000',
         asset: INFO.asset,
         chainName: 'casper-test',
         validUntil: 1_700_000_000 + 90,
@@ -268,14 +280,14 @@ describe('X-PAYMENT payload', () => {
     expect(seen[0]).toBe(casperAuthorizationDigest({
       from: PAYER,
       to: PAY_TO,
-      amount: '2500000000000000000',
+      amount: '2500000000',
       asset: INFO.asset,
       chainName: 'casper-test',
       validUntil: 90,
       nonce: '00',
     }))
     expect(seen[0]).toBe(
-      `{"amount":"2500000000000000000","asset":"${INFO.asset}","chainName":"casper-test",`
+      `{"amount":"2500000000","asset":"${INFO.asset}","chainName":"casper-test",`
       + `"from":"${PAYER}","nonce":"00","to":"${PAY_TO}","validUntil":90}`,
     )
   })
@@ -312,7 +324,7 @@ describe('facilitator', () => {
     expect(JSON.parse(init.body as string)).toMatchObject({
       x402Version: 2,
       paymentPayload: { network: NETWORK, scheme: 'exact' },
-      paymentRequirements: { maxAmountRequired: '2500000000000000000', asset: INFO.asset, payTo: PAY_TO },
+      paymentRequirements: { maxAmountRequired: '2500000000', asset: INFO.asset, payTo: PAY_TO },
     })
   })
 

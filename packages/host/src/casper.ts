@@ -14,6 +14,7 @@
  * @module @danielng23/dsh-x402/casper
  */
 
+import { Buffer } from 'node:buffer'
 import { X402Error } from './protocol.ts'
 import type { X402PaymentRequirement } from './types.ts'
 
@@ -28,11 +29,15 @@ export interface CasperNetworkInfo {
   chainName: string
   /** Default x402 facilitator that verifies and settles payments. */
   facilitator: string
-  /** Default settlement asset: the wCSPR CEP-18 contract package hash. */
+  /**
+   * Default settlement asset: the wCSPR CEP-18 contract package hash. Empty
+   * when the canonical hash for that network is not pinned yet, in which case
+   * payments are refused rather than sent to a guessed contract.
+   */
   asset: string
   /** Human asset ticker used in model-facing messages. */
   symbol: string
-  /** wCSPR decimals; CEP-18 wCSPR uses 18, unlike USDC's 6. */
+  /** wCSPR decimals; CEP-18 Wrapped CSPR uses 9, unlike USDC's 6. */
   decimals: number
   /** Block-explorer base URL for deploy and account links. */
   explorer: string
@@ -46,18 +51,23 @@ export const CASPER_NETWORKS: Readonly<Record<CasperNetwork, CasperNetworkInfo>>
     network: 'casper:casper',
     chainName: 'casper',
     facilitator: 'https://x402-facilitator.cspr.cloud',
-    asset: '0e5e0c0d0a9c1c1cbd1a1e0f5f0d3e2a4b6c8d9e0f1a2b3c4d5e6f708192a3b4',
+    // Intentionally unpinned: the canonical mainnet Wrapped CSPR package hash
+    // is confirmed per deployment, and paying a guessed contract loses funds.
+    // Set it in config to enable mainnet; until then the rail fails loud.
+    asset: '',
     symbol: 'wCSPR',
-    decimals: 18,
+    decimals: 9,
     explorer: 'https://cspr.live',
   },
   'casper:casper-test': {
     network: 'casper:casper-test',
     chainName: 'casper-test',
     facilitator: 'https://x402-facilitator.cspr.cloud',
-    asset: '1f6d1b1e1b8a2d2dae2b2f1a6a1e4f3b5c7d9e0f1a2b3c4d5e6f70819a2b3c4d',
+    // Wrapped CSPR on Casper testnet, verified on-chain: 9 decimals, CEP-18
+    // `transfer_with_authorization` present.
+    asset: '3d80df21ba4ee4d66a2a1f60c32570dd5685e4b279f6538162a5fd1314847c1e',
     symbol: 'wCSPR',
-    decimals: 18,
+    decimals: 9,
     explorer: 'https://testnet.cspr.live',
     faucet: 'https://testnet.cspr.live/tools/faucet',
   },
@@ -230,6 +240,12 @@ export function selectCasperRequirement(required: CasperPaymentRequired, network
   if (chosen.scheme !== 'exact') {
     throw new X402Error('asset-unsupported', `server wants scheme ${chosen.scheme}; the Casper rail implements exact.`)
   }
+  if (info.asset.length === 0) {
+    throw new X402Error(
+      'asset-unsupported',
+      `no settlement asset is configured for ${info.network}; set the wCSPR CEP-18 package hash before paying on this network.`,
+    )
+  }
   if (!sameAsset(chosen.asset, info.asset)) {
     throw new X402Error(
       'asset-unsupported',
@@ -334,6 +350,12 @@ export interface CasperPayloadInputs {
 export async function createCasperPaymentPayload(inputs: CasperPayloadInputs): Promise<CasperPaymentPayload> {
   const { requirement, signer } = inputs
   const info = getCasperNetwork(requirement.network)
+  if (info.asset.length === 0) {
+    throw new X402Error(
+      'asset-unsupported',
+      `no settlement asset is configured for ${info.network}; set the wCSPR CEP-18 package hash before paying on this network.`,
+    )
+  }
   const from = assertCasperAddress(signer.publicKey)
   const to = assertCasperAddress(requirement.payTo)
   if (BigInt(requirement.amountRaw) <= 0n) {
